@@ -540,12 +540,12 @@ if (linearMethodSelect) {
     const linearMethodNames = {
       gauss: "Gaussian Elimination",
       lu: "The LU Factorization",
-      palu: "Gauss-Jordan with Partial Pivoting",
+      palu: "The PA = LU Factorization",
       gaussjordan: "Gauss - Jordan",
       cramer: "Cramer's Rule"
     };
 
-    if (m !== "gauss" && m !== "lu" && m !== "gaussjordan" && m !== "cramer" && m !== "palu") {
+    if (m !== "gauss" && m !== "lu" && m !== "gaussjordan" && m !== "cramer") {
       linearInputSection.classList.add("hidden");
       linearMethodBadge.textContent = linearMethodNames[m] || "";
       linearMethodBadge.classList.remove("hidden");
@@ -867,86 +867,6 @@ if (linearMethodSelect) {
     return { steps: steps, solution: x };
   }
 
-  // ── Gauss-Jordan Elimination with Partial Pivoting step recording ──
-  function gaussJordanPartialPivoting(M0, n, d) {
-    var M = M0.map(function (r) { return r.slice(); });
-    var steps = [];
-
-    function push(type, payload) { steps.push({ type: type, payload: payload }); }
-
-    push('header', 'Initial Augmented Matrix');
-    push('matrix', M.map(function (r) { return r.slice(); }));
-
-    for (var j = 0; j < n; j++) {
-      push('header', 'Column ' + (j + 1) + ' Processing');
-
-      // Partial Pivoting
-      var maxRow = j;
-      var maxVal = Math.abs(M[j][j]);
-      for (var k = j + 1; k < n; k++) {
-        if (Math.abs(M[k][j]) > maxVal) {
-          maxVal = Math.abs(M[k][j]);
-          maxRow = k;
-        }
-      }
-
-      if (maxRow !== j) {
-        var temp = M[j];
-        M[j] = M[maxRow];
-        M[maxRow] = temp;
-        push('row-swap', { i: j + 1, k: maxRow + 1 });
-        push('matrix', M.map(function (r) { return r.slice(); }));
-      }
-
-      var pivot = M[j][j];
-      if (Math.abs(pivot) < 1e-14) {
-        push('header', '<span style="color:red">Error: Pivot is 0 even after pivoting. System may be singular.</span>');
-        break;
-      }
-
-      push('pivot-col', j);
-
-      // Make pivot 1
-      if (Math.abs(pivot - 1.0) > 1e-14) {
-        var multiplier = 1.0 / pivot;
-        for (var k = j; k <= n; k++) {
-          M[j][k] = M[j][k] * multiplier;
-          if (Math.abs(M[j][k]) < 1e-10) M[j][k] = 0;
-        }
-        push('row-op', { i: j + 1, j: j + 1, m: '(' + pn(pivot, d) + ')', isDiv: true });
-        push('matrix', M.map(function (r) { return r.slice(); }));
-      }
-
-      // Eliminate all other entries in column j
-      var eliminatedAny = false;
-      for (var i = 0; i < n; i++) {
-        if (i !== j) {
-          var factor = M[i][j];
-          if (Math.abs(factor) > 1e-14) {
-            eliminatedAny = true;
-            for (var k = j; k <= n; k++) {
-              M[i][k] = M[i][k] - factor * M[j][k];
-              if (Math.abs(M[i][k]) < 1e-10) M[i][k] = 0;
-            }
-            push('row-op', { i: i + 1, j: j + 1, m: pn(factor, d) });
-          }
-        }
-      }
-      if (eliminatedAny) {
-        push('matrix', M.map(function (r) { return r.slice(); }));
-      }
-    }
-
-    push('header', 'Final Reduced Row Echelon Form');
-    var x = new Array(n).fill(0);
-    for (var i = 0; i < n; i++) {
-      x[i] = M[i][n];
-    }
-
-    push('solution', x.map(function (v, idx) { return { xi: idx + 1, val: pn(v, d) }; }));
-    return { steps: steps, solution: x };
-  }
-
   // ── Cramer's Rule with step recording ─────────────────────────────
   function cramerSolve(M0, n, d) {
     var M = M0.map(function (r) { return r.slice(); });
@@ -1136,12 +1056,6 @@ if (linearMethodSelect) {
           (bs.terms.length > 0 ? '<div class="gs-sub-detail">' + subst + '</div>' : '') +
           '</div>';
         break;
-      case 'row-swap':
-        var rs = st.payload;
-        html = '<div class="gs-pivot" style="background: rgba(255, 165, 0, 0.1); border-left: 4px solid orange; padding: 0.5rem; margin-bottom: 0.5rem;">' +
-          'Partial Pivoting: Swap <strong>Row ' + rs.i + '</strong> and <strong>Row ' + rs.k + '</strong>' +
-          '</div>';
-        break;
       case 'cramer-det':
         var cd = st.payload;
         html = '<div class="gs-header">' + cd.label + ' = <strong>' + cd.det + '</strong></div>' +
@@ -1218,244 +1132,226 @@ if (linearMethodSelect) {
       }
     }
 
-  }
+    if (m === 'cramer') {
+      var result = cramerSolve(M, n, d);
+      gaussState.steps = result.steps;
+      gaussState.visible = 0;
+      gaussState.n = n;
+      gaussState.d = d;
+      gaussState.finished = false;
+      gaussState.active = true;
+
+      gaussOutputCard.classList.remove('hidden');
+      document.getElementById('gaussLUBtn').classList.add('hidden');
+      document.getElementById('luOutput').innerHTML = '';
+      gaussOutputCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      if (result.error) {
+        document.getElementById('gaussAllStepsBtn').classList.add('hidden');
+        renderOneStep(gaussState.steps[gaussState.steps.length - 1]); // Show error step
+      } else {
+        document.getElementById('gaussAllStepsBtn').classList.remove('hidden');
+        renderOneStep(gaussState.steps[gaussState.steps.length - 1]); // Show final solution
+      }
+
+    } else if (m === 'gaussjordan') {
+      var result = gaussJordanEliminate(M, n, d);
+      gaussState.steps = result.steps;
+      gaussState.visible = 0;
+      gaussState.n = n;
+      gaussState.d = d;
+      gaussState.finished = false;
+      gaussState.active = true;
+
+      gaussOutputCard.classList.remove('hidden');
+      document.getElementById('gaussAllStepsBtn').classList.remove('hidden');
+      document.getElementById('gaussLUBtn').classList.add('hidden');
+      document.getElementById('luOutput').innerHTML = '';
+      gaussOutputCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      renderOneStep(gaussState.steps[gaussState.steps.length - 1]);
+
+    } else {
+      var result = gaussEliminate(M, n, d);
+      gaussState.steps = result.steps;
+      gaussState.visible = 0;
+      gaussState.n = n;
+      gaussState.d = d;
+      gaussState.finished = false;
+      gaussState.active = true;
+      gaussState.L = result.L;
+      gaussState.U = result.U;
+      gaussState.origB = result.origB;
+
+      gaussOutputCard.classList.remove('hidden');
+
+      if (m === 'lu') {
+        document.getElementById('gaussAllStepsBtn').classList.remove('hidden');
+        document.getElementById('gaussLUBtn').classList.add('hidden');
+        document.getElementById('luOutput').innerHTML = ''; // clear previous LU output
+        gaussOutputCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        renderOneStep(gaussState.steps[gaussState.steps.length - 1]);
+      } else { // gauss
+        document.getElementById('gaussAllStepsBtn').classList.remove('hidden');
+        document.getElementById('gaussLUBtn').classList.remove('hidden');
+        document.getElementById('luOutput').innerHTML = ''; // clear previous LU output
+        gaussOutputCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        renderOneStep(gaussState.steps[gaussState.steps.length - 1]);
+      }
     }
-    if (m === 'palu') {
-  var result = gaussJordanPartialPivoting(M, n, d);
-  gaussState.steps = result.steps;
-  gaussState.visible = 0;
-  gaussState.n = n;
-  gaussState.d = d;
-  gaussState.finished = false;
-  gaussState.active = true;
-
-  gaussOutputCard.classList.remove('hidden');
-  document.getElementById('gaussAllStepsBtn').classList.remove('hidden');
-  document.getElementById('gaussLUBtn').classList.add('hidden');
-  document.getElementById('luOutput').innerHTML = '';
-  gaussOutputCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  renderOneStep(gaussState.steps[gaussState.steps.length - 1]);
-
-} else if (m === 'cramer') {
-  var result = cramerSolve(M, n, d);
-  gaussState.steps = result.steps;
-  gaussState.visible = 0;
-  gaussState.n = n;
-  gaussState.d = d;
-  gaussState.finished = false;
-  gaussState.active = true;
-
-  gaussOutputCard.classList.remove('hidden');
-  document.getElementById('gaussLUBtn').classList.add('hidden');
-  document.getElementById('luOutput').innerHTML = '';
-  gaussOutputCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-  if (result.error) {
-    document.getElementById('gaussAllStepsBtn').classList.add('hidden');
-    renderOneStep(gaussState.steps[gaussState.steps.length - 1]); // Show error step
-  } else {
-    document.getElementById('gaussAllStepsBtn').classList.remove('hidden');
-    renderOneStep(gaussState.steps[gaussState.steps.length - 1]); // Show final solution
-  }
-
-} else if (m === 'gaussjordan') {
-  var result = gaussJordanEliminate(M, n, d);
-  gaussState.steps = result.steps;
-  gaussState.visible = 0;
-  gaussState.n = n;
-  gaussState.d = d;
-  gaussState.finished = false;
-  gaussState.active = true;
-
-  gaussOutputCard.classList.remove('hidden');
-  document.getElementById('gaussAllStepsBtn').classList.remove('hidden');
-  document.getElementById('gaussLUBtn').classList.add('hidden');
-  document.getElementById('luOutput').innerHTML = '';
-  gaussOutputCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  renderOneStep(gaussState.steps[gaussState.steps.length - 1]);
-
-} else {
-  var result = gaussEliminate(M, n, d);
-  gaussState.steps = result.steps;
-  gaussState.visible = 0;
-  gaussState.n = n;
-  gaussState.d = d;
-  gaussState.finished = false;
-  gaussState.active = true;
-  gaussState.L = result.L;
-  gaussState.U = result.U;
-  gaussState.origB = result.origB;
-
-  gaussOutputCard.classList.remove('hidden');
-
-  if (m === 'lu') {
-    document.getElementById('gaussAllStepsBtn').classList.remove('hidden');
-    document.getElementById('gaussLUBtn').classList.add('hidden');
-    document.getElementById('luOutput').innerHTML = ''; // clear previous LU output
-    gaussOutputCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    renderOneStep(gaussState.steps[gaussState.steps.length - 1]);
-  } else { // gauss
-    document.getElementById('gaussAllStepsBtn').classList.remove('hidden');
-    document.getElementById('gaussLUBtn').classList.remove('hidden');
-    document.getElementById('luOutput').innerHTML = ''; // clear previous LU output
-    gaussOutputCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    renderOneStep(gaussState.steps[gaussState.steps.length - 1]);
-  }
-}
   });
 
-// ── Button clicks advance steps ───────────────────────────────
-document.getElementById('gaussAllStepsBtn').addEventListener('click', function () {
-  if (gaussState.active && !gaussState.finished) {
-    gaussOutputEl.innerHTML = '';
-    const m = document.getElementById('linearMethodSelect').value || 'gauss';
-    if (m === 'lu') {
-      renderLUOutput();
-    } else {
-      for (var i = 0; i < gaussState.steps.length; i++) {
-        renderOneStep(gaussState.steps[i]);
+  // ── Button clicks advance steps ───────────────────────────────
+  document.getElementById('gaussAllStepsBtn').addEventListener('click', function () {
+    if (gaussState.active && !gaussState.finished) {
+      gaussOutputEl.innerHTML = '';
+      const m = document.getElementById('linearMethodSelect').value || 'gauss';
+      if (m === 'lu') {
+        renderLUOutput();
+      } else {
+        for (var i = 0; i < gaussState.steps.length; i++) {
+          renderOneStep(gaussState.steps[i]);
+        }
       }
+      gaussState.finished = true;
+      this.classList.add('hidden');
     }
-    gaussState.finished = true;
-    this.classList.add('hidden');
-  }
-});
+  });
 
-function renderLUOutput() {
-  var luOutput = document.getElementById('luOutput');
-  luOutput.innerHTML = '';
+  function renderLUOutput() {
+    var luOutput = document.getElementById('luOutput');
+    luOutput.innerHTML = '';
 
-  var n = gaussState.n;
-  var d = gaussState.d;
-  var L = gaussState.L;
-  var U = gaussState.U;
-  var b = gaussState.origB;
+    var n = gaussState.n;
+    var d = gaussState.d;
+    var L = gaussState.L;
+    var U = gaussState.U;
+    var b = gaussState.origB;
 
-  function addHeader(title) {
-    var el = document.createElement('div');
-    el.className = 'gs-header';
-    el.textContent = title;
-    luOutput.appendChild(el);
-  }
+    function addHeader(title) {
+      var el = document.createElement('div');
+      el.className = 'gs-header';
+      el.textContent = title;
+      luOutput.appendChild(el);
+    }
 
-  function addMatrix(M_in, isAugmented) {
-    var html = '<div class="gauss-mat-wrap"><table class="gauss-mat">';
+    function addMatrix(M_in, isAugmented) {
+      var html = '<div class="gauss-mat-wrap"><table class="gauss-mat">';
+      for (var i = 0; i < n; i++) {
+        html += '<tr><td class="mat-brk-l">[</td>';
+        for (var j = 0; j < n; j++) {
+          html += '<td class="mat-cell">' + pn(M_in[i][j], d) + '</td>';
+        }
+        if (isAugmented) {
+          html += '<td class="mat-pipe"> | </td>';
+          html += '<td class="mat-cell mat-b">' + pn(M_in[i][n], d) + '</td>';
+        }
+        html += '<td class="mat-brk-r">]</td></tr>';
+      }
+      html += '</table></div>';
+      var el = document.createElement('div');
+      el.innerHTML = html;
+      luOutput.appendChild(el.firstElementChild || el);
+    }
+
+    addHeader('L Matrix (from Multipliers)');
+    addMatrix(L, false);
+
+    addHeader('U Matrix (from Forward Elimination)');
+    addMatrix(U, false);
+
+    addHeader('Step 1: Solve Ly = b (Forward Substitution)');
+    var Laug = [];
     for (var i = 0; i < n; i++) {
-      html += '<tr><td class="mat-brk-l">[</td>';
-      for (var j = 0; j < n; j++) {
-        html += '<td class="mat-cell">' + pn(M_in[i][j], d) + '</td>';
+      var r = L[i].slice();
+      r.push(b[i]);
+      Laug.push(r);
+    }
+    addMatrix(Laug, true);
+
+    var y = new Array(n).fill(0);
+    for (var ii = 0; ii < n; ii++) {
+      var sum = b[ii];
+      var formula = 'y' + sub(ii + 1) + ' = (' + pn(b[ii], d);
+      var subst = 'y' + sub(ii + 1) + ' = (' + pn(b[ii], d);
+      var terms = 0;
+      for (var kk = 0; kk < ii; kk++) {
+        sum -= L[ii][kk] * y[kk];
+        formula += ' &minus; (' + pn(L[ii][kk], d) + ')&middot;y' + sub(kk + 1);
+        subst += ' &minus; (' + pn(L[ii][kk], d) + ')&middot;(' + pn(y[kk], d) + ')';
+        terms++;
       }
-      if (isAugmented) {
-        html += '<td class="mat-pipe"> | </td>';
-        html += '<td class="mat-cell mat-b">' + pn(M_in[i][n], d) + '</td>';
+      y[ii] = sum / L[ii][ii];
+      formula += ') / ' + pn(L[ii][ii], d) + ' = <strong>' + pn(y[ii], d) + '</strong>';
+      subst += ') / ' + pn(L[ii][ii], d) + ' = <strong>' + pn(y[ii], d) + '</strong>';
+
+      var html = '<div class="gs-line gs-backsub">' +
+        '<div>' + formula + '</div>' +
+        (terms > 0 ? '<div class="gs-sub-detail">' + subst + '</div>' : '') +
+        '</div>';
+      var el = document.createElement('div');
+      el.innerHTML = html;
+      luOutput.appendChild(el.firstElementChild || el);
+    }
+
+    addHeader('Step 2: Solve Ux = y (Backward Substitution)');
+    var Uaug = [];
+    for (var i = 0; i < n; i++) {
+      var r = U[i].slice();
+      r.push(y[i]);
+      Uaug.push(r);
+    }
+    addMatrix(Uaug, true);
+
+    var x = new Array(n).fill(0);
+    for (var ii = n - 1; ii >= 0; ii--) {
+      var sum = y[ii];
+      var formula = getVarName(ii + 1) + ' = (' + pn(y[ii], d);
+      var subst = getVarName(ii + 1) + ' = (' + pn(y[ii], d);
+      var terms = 0;
+      for (var kk = ii + 1; kk < n; kk++) {
+        sum -= U[ii][kk] * x[kk];
+        formula += ' &minus; (' + pn(U[ii][kk], d) + ')&middot;' + getVarName(kk + 1);
+        subst += ' &minus; (' + pn(U[ii][kk], d) + ')&middot;(' + pn(x[kk], d) + ')';
+        terms++;
       }
-      html += '<td class="mat-brk-r">]</td></tr>';
+      x[ii] = sum / U[ii][ii];
+      formula += ') / ' + pn(U[ii][ii], d) + ' = <strong>' + pn(x[ii], d) + '</strong>';
+      subst += ') / ' + pn(U[ii][ii], d) + ' = <strong>' + pn(x[ii], d) + '</strong>';
+
+      var html = '<div class="gs-line gs-backsub">' +
+        '<div>' + formula + '</div>' +
+        (terms > 0 ? '<div class="gs-sub-detail">' + subst + '</div>' : '') +
+        '</div>';
+      var el = document.createElement('div');
+      el.innerHTML = html;
+      luOutput.appendChild(el.firstElementChild || el);
     }
-    html += '</table></div>';
-    var el = document.createElement('div');
-    el.innerHTML = html;
-    luOutput.appendChild(el.firstElementChild || el);
-  }
 
-  addHeader('L Matrix (from Multipliers)');
-  addMatrix(L, false);
-
-  addHeader('U Matrix (from Forward Elimination)');
-  addMatrix(U, false);
-
-  addHeader('Step 1: Solve Ly = b (Forward Substitution)');
-  var Laug = [];
-  for (var i = 0; i < n; i++) {
-    var r = L[i].slice();
-    r.push(b[i]);
-    Laug.push(r);
-  }
-  addMatrix(Laug, true);
-
-  var y = new Array(n).fill(0);
-  for (var ii = 0; ii < n; ii++) {
-    var sum = b[ii];
-    var formula = 'y' + sub(ii + 1) + ' = (' + pn(b[ii], d);
-    var subst = 'y' + sub(ii + 1) + ' = (' + pn(b[ii], d);
-    var terms = 0;
-    for (var kk = 0; kk < ii; kk++) {
-      sum -= L[ii][kk] * y[kk];
-      formula += ' &minus; (' + pn(L[ii][kk], d) + ')&middot;y' + sub(kk + 1);
-      subst += ' &minus; (' + pn(L[ii][kk], d) + ')&middot;(' + pn(y[kk], d) + ')';
-      terms++;
+    addHeader('Final Solution (from LU)');
+    var solHtml = '<div class="gs-solution">';
+    for (var sv = 0; sv < n; sv++) {
+      solHtml += '<div class="gs-sol-row">' + getVarName(sv + 1) +
+        ' = <span>' + pn(x[sv], d) + '</span></div>';
     }
-    y[ii] = sum / L[ii][ii];
-    formula += ') / ' + pn(L[ii][ii], d) + ' = <strong>' + pn(y[ii], d) + '</strong>';
-    subst += ') / ' + pn(L[ii][ii], d) + ' = <strong>' + pn(y[ii], d) + '</strong>';
+    solHtml += '</div>';
+    var solEl = document.createElement('div');
+    solEl.innerHTML = solHtml;
+    luOutput.appendChild(solEl.firstElementChild || solEl);
 
-    var html = '<div class="gs-line gs-backsub">' +
-      '<div>' + formula + '</div>' +
-      (terms > 0 ? '<div class="gs-sub-detail">' + subst + '</div>' : '') +
-      '</div>';
-    var el = document.createElement('div');
-    el.innerHTML = html;
-    luOutput.appendChild(el.firstElementChild || el);
+    luOutput.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  addHeader('Step 2: Solve Ux = y (Backward Substitution)');
-  var Uaug = [];
-  for (var i = 0; i < n; i++) {
-    var r = U[i].slice();
-    r.push(y[i]);
-    Uaug.push(r);
-  }
-  addMatrix(Uaug, true);
+  document.getElementById('gaussLUBtn').addEventListener('click', function () {
+    if (!gaussState.active) return;
 
-  var x = new Array(n).fill(0);
-  for (var ii = n - 1; ii >= 0; ii--) {
-    var sum = y[ii];
-    var formula = getVarName(ii + 1) + ' = (' + pn(y[ii], d);
-    var subst = getVarName(ii + 1) + ' = (' + pn(y[ii], d);
-    var terms = 0;
-    for (var kk = ii + 1; kk < n; kk++) {
-      sum -= U[ii][kk] * x[kk];
-      formula += ' &minus; (' + pn(U[ii][kk], d) + ')&middot;' + getVarName(kk + 1);
-      subst += ' &minus; (' + pn(U[ii][kk], d) + ')&middot;(' + pn(x[kk], d) + ')';
-      terms++;
+    // Automatically finish Gauss steps
+    if (!gaussState.finished) {
+      document.getElementById('gaussAllStepsBtn').click();
     }
-    x[ii] = sum / U[ii][ii];
-    formula += ') / ' + pn(U[ii][ii], d) + ' = <strong>' + pn(x[ii], d) + '</strong>';
-    subst += ') / ' + pn(U[ii][ii], d) + ' = <strong>' + pn(x[ii], d) + '</strong>';
 
-    var html = '<div class="gs-line gs-backsub">' +
-      '<div>' + formula + '</div>' +
-      (terms > 0 ? '<div class="gs-sub-detail">' + subst + '</div>' : '') +
-      '</div>';
-    var el = document.createElement('div');
-    el.innerHTML = html;
-    luOutput.appendChild(el.firstElementChild || el);
-  }
+    this.classList.add('hidden'); // Hide the LU button itself
+    renderLUOutput();
 
-  addHeader('Final Solution (from LU)');
-  var solHtml = '<div class="gs-solution">';
-  for (var sv = 0; sv < n; sv++) {
-    solHtml += '<div class="gs-sol-row">' + getVarName(sv + 1) +
-      ' = <span>' + pn(x[sv], d) + '</span></div>';
-  }
-  solHtml += '</div>';
-  var solEl = document.createElement('div');
-  solEl.innerHTML = solHtml;
-  luOutput.appendChild(solEl.firstElementChild || solEl);
-
-  luOutput.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-document.getElementById('gaussLUBtn').addEventListener('click', function () {
-  if (!gaussState.active) return;
-
-  // Automatically finish Gauss steps
-  if (!gaussState.finished) {
-    document.getElementById('gaussAllStepsBtn').click();
-  }
-
-  this.classList.add('hidden'); // Hide the LU button itself
-  renderLUOutput();
-
-});
+  });
 }());
 

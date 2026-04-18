@@ -131,7 +131,7 @@
             <option value="">Choose a method…</option>
             <option value="gauss">Gaussian Elimination</option>
             <option value="lu">The LU Factorization</option>
-            <option value="palu">Gauss-Jordan with Partial Pivoting</option>
+            <option value="palu">The PA = LU Factorization</option>
             <option value="gaussjordan">Gauss - Jordan</option>
             <option value="cramer">Cramer's Rule</option>
           </select>
@@ -181,7 +181,9 @@
         <h2 class="card-title">Solution Steps</h2>
         <div class="step-controls">
           <button id="gaussAllStepsBtn" class="solve-btn step-btn hidden">Show All Steps</button>
-          <button id="gaussLUBtn" class="solve-btn step-btn hidden" style="background: linear-gradient(135deg, hsl(260, 75%, 60%), hsl(280, 80%, 55%));">Continue with LU</button>
+          <button id="gaussLUBtn" class="solve-btn step-btn hidden"
+            style="background: linear-gradient(135deg, hsl(260, 75%, 60%), hsl(280, 80%, 55%));">Continue with
+            LU</button>
         </div>
         <div id="gaussOutput" class="gauss-output"></div>
         <div id="luOutput" class="gauss-output" style="margin-top: 1.5rem;"></div>
@@ -196,10 +198,13 @@
       </div>
     </div>
   </div>
-
+  </div>
+  </div>
   <div id="errorBox" class="error-box hidden" style="margin-top: 1rem;"></div>
-
+  </div>
+  </div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/13.2.2/math.min.js"></script>
   <script src="script.js"></script>
 </body>
+
 </html>
